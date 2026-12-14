@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { getGreeting } from "../../../utils/time";
 import "./GreetingComponent.scss";
 
 const GreetingComponent = () => {
-  const [greeting, setGreeting] = useState("Hello");
+  const [greeting, setGreeting] = useState(() => getGreeting(new Date().getHours()));
   const initName = "[Enter Name]";
   const [name, setName] = useState(initName);
   const [inputFocusStyle, setInputFocusStyle] = useState({});
@@ -10,12 +11,8 @@ const GreetingComponent = () => {
   const savedName = localStorage.getItem("name");
 
   //greeting
-  const showGreeting = () => {
-    const today = new Date();
-    const hour = today.getHours();
-    setGreeting(hour < 6 ? "Good Night, " : hour < 12 ? "Good Morning, " : hour < 18 ? "Good Afternoon, " : "Good Evening, ");
-  };
   useEffect(() => {
+    const showGreeting = () => setGreeting(getGreeting(new Date().getHours()));
     const interval = setInterval(showGreeting, 1000);
 
     return () => clearInterval(interval);
