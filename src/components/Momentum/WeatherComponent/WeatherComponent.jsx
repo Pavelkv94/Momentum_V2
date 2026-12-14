@@ -1,74 +1,86 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { fetchWeather } from "../../../api/weather";
 import "./WeatherComponent.scss";
 
+const PLACEHOLDER = "[Enter City]";
+
 const WeatherComponent = () => {
-  const [city, setCity] = useState("[Enter City]");
-  const [weatherData, setWeatherData] = useState(null);
+  const [city, setCity] = useState(PLACEHOLDER);
+  const [weather, setWeather] = useState(null);
+  const [error, setError] = useState("");
   const [inputFocusStyle, setInputFocusStyle] = useState({});
+  const lastRequest = useRef(0);
 
-  const getWeather = async (city) => {
+  const loadWeather = async (cityName) => {
+    const requestId = ++lastRequest.current;
+
     try {
-      const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city}&lang=en&appid=${import.meta.env.VITE_API_KEY}&units=metric`);
-      const data = await response.json();
+      const data = await fetchWeather(cityName, import.meta.env.VITE_API_KEY);
+      // ignore responses that arrive after a newer request was started
+      if (requestId !== lastRequest.current) return;
 
-      if (data.cod === "404") {
-        setCity("City Not Found");
-      } else {
-        setWeatherData(data);
-        localStorage.setItem("city", city);
-      }
-    } catch (error) {
-      console.error("Error fetching weather data:", error);
+      setWeather(data);
+      setError("");
+      localStorage.setItem("city", cityName.trim());
+    } catch (e) {
+      if (requestId !== lastRequest.current) return;
+
+      setWeather(null);
+      setError(e.message);
     }
-  };
-
-  const changeCity = (e) => {
-    setCity(e.currentTarget.value);
   };
 
   useEffect(() => {
     const savedCity = localStorage.getItem("city");
     if (savedCity) {
       setCity(savedCity);
-      getWeather(savedCity);
+      loadWeather(savedCity);
     }
   }, []);
 
-  const focusStyle = {
-    borderColor: "white",
-  };
-
   const onFocusCity = () => {
-    setInputFocusStyle(focusStyle);
+    setInputFocusStyle({ borderColor: "white" });
   };
 
   const onBlurCity = () => {
-    if (city.trim() !== "") {
-      getWeather(city);
+    const trimmed = city.trim();
+    if (trimmed === "") {
+      setCity(PLACEHOLDER);
+    } else if (trimmed !== PLACEHOLDER) {
+      loadWeather(trimmed);
     }
     setInputFocusStyle({});
   };
-  const onPress = (e) => {
-    if (e.keyCode === 13) {
-      if (city.trim() !== "") {
-        getWeather(city);
-        e.target.blur();
-      }
+
+  const onKeyDown = (e) => {
+    // blurring triggers onBlurCity, which loads the weather
+    if (e.key === "Enter") {
+      e.currentTarget.blur();
     }
   };
 
   return (
     <div className="weather-wrapper">
       <div className="city">
-        {weatherData && weatherData.weather && <img src={`http://openweathermap.org/img/w/${weatherData.weather[0].icon}.png`} alt="weather icon" width={50} />}
-        <input value={city} onChange={changeCity} onBlur={onBlurCity} onFocus={onFocusCity} style={inputFocusStyle} onKeyUp={onPress} />
+        {weather?.iconUrl && <img src={weather.iconUrl} alt={weather.description || "weather icon"} width={50} />}
+        <input
+          value={city}
+          onChange={(e) => setCity(e.currentTarget.value)}
+          onBlur={onBlurCity}
+          onFocus={onFocusCity}
+          onKeyDown={onKeyDown}
+          style={inputFocusStyle}
+          aria-label="City"
+        />
       </div>
 
-      {weatherData && weatherData.main && weatherData.cod !== "404" && (
+      {error && <div className="weather-error">{error}</div>}
+
+      {weather && (
         <div className="weather-info">
-          <div className="temperature">{weatherData.main.temp.toFixed(0)}°C</div>
-          <div className="weather-humidity">Humidity: {weatherData.main.humidity} %</div>
-          <div className="weather-wind">Wind: {weatherData.wind.speed} km/h</div>
+          <div className="temperature">{weather.temperature}°C</div>
+          <div className="weather-humidity">Humidity: {weather.humidity} %</div>
+          <div className="weather-wind">Wind: {weather.windKmh} km/h</div>
         </div>
       )}
     </div>
