@@ -15,9 +15,10 @@ const Meditation = ({ data }) => {
   const audioRef = useRef(null);
 
   const [currentInstance, setCurrentInstance] = useState(data[0]);
-  const [radio, setRadio] = useState("");
+  const [radio, setRadio] = useState(null);
   const [radioVolume, setRadioVolume] = useState(1); // Громкость от 0 до 1
   const [isPlayingRadio, setIsPlayingRadio] = useState(false);
+  const [radioError, setRadioError] = useState("");
 
   const [openPanel, setOpenPanel] = useState(true);
 
@@ -51,30 +52,57 @@ const Meditation = ({ data }) => {
     }
   };
 
+  const playRadio = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    setRadioError("");
+    // play() rejects when the stream is unreachable or autoplay is blocked
+    audio.play().catch(() => setRadioError("This station is unavailable right now"));
+  };
+
   const togglePlayRadio = () => {
-    if (isPlayingRadio) {
-      audioRef.current.pause();
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (audio.paused) {
+      playRadio();
     } else {
-      audioRef.current.play();
+      audio.pause();
     }
-    setIsPlayingRadio(!isPlayingRadio);
   };
 
   const handleVolumeChange = (e) => {
-    const newVolume = e.target.value;
+    const newVolume = Number(e.target.value);
     setRadioVolume(newVolume);
-    audioRef.current.volume = newVolume;
+    if (audioRef.current) {
+      audioRef.current.volume = newVolume;
+    }
   };
 
-  const handleSongClick = (audio) => () => {
-    setRadio(audio);
-    togglePlayRadio();
+  const handleSongClick = (station) => () => {
+    if (radio?.url === station.url) {
+      togglePlayRadio();
+    } else {
+      // the <audio> element picks up the new src; the effect below starts playback
+      setRadio(station);
+    }
+  };
+
+  const stopRadio = () => {
+    audioRef.current?.pause();
+    setRadio(null);
+    setIsPlayingRadio(false);
+    setRadioError("");
   };
 
   useEffect(() => {
-    if (radio && !isPlayingRadio) {
-      togglePlayRadio();
-    }
+    if (!radio || !audioRef.current) return;
+
+    audioRef.current.volume = radioVolume;
+    playRadio();
+    // only react to a station change, not to volume changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [radio]);
 
   return (
@@ -103,8 +131,7 @@ const Meditation = ({ data }) => {
                 key={i}
                 onClick={() => {
                   setCurrentInstance(el);
-                  audioRef?.current?.pause();
-                  setRadio("");
+                  stopRadio();
                   setIsMuted(true);
                 }}
                 style={currentInstance.city === el.city ? { backgroundColor: "rgb(255, 255, 255, 0.3)" } : {}}
@@ -124,7 +151,7 @@ const Meditation = ({ data }) => {
               <div className="audio-list">
                 {currentInstance &&
                   currentInstance.radio.map((el, i) => (
-                    <span key={i} onClick={handleSongClick(el)} style={radio.title === el.title ? { backgroundColor: "rgb(255, 255, 255, 0.3)" } : {}}>
+                    <span key={i} onClick={handleSongClick(el)} style={radio?.url === el.url ? { backgroundColor: "rgb(255, 255, 255, 0.3)" } : {}}>
                       {el.title}
                     </span>
                   ))}
@@ -142,7 +169,19 @@ const Meditation = ({ data }) => {
                 </span>
                 <input type="range" min="0" max="1" step="0.01" value={radioVolume} onChange={handleVolumeChange} />
               </div>
-              <audio ref={audioRef} src={radio.url} controls style={{ display: "none" }} />
+              {radioError && <div className="radio-error">{radioError}</div>}
+              <audio
+                ref={audioRef}
+                src={radio.url}
+                controls
+                style={{ display: "none" }}
+                onPlay={() => setIsPlayingRadio(true)}
+                onPause={() => setIsPlayingRadio(false)}
+                onError={() => {
+                  setIsPlayingRadio(false);
+                  setRadioError("This station is unavailable right now");
+                }}
+              />
             </div>
           )}
         </div>
